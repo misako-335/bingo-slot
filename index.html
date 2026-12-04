@@ -423,6 +423,16 @@
   // ---------- main click flow ----------
   document.addEventListener("click", (e) => {
     if (e.target.closest("#controls") || screen === "setup") return;
+    advance();
+  });
+  // Enterキーでもクリックと同じように進める（押しっぱなしの連続入力は無視）
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || screen === "setup") return;
+    e.preventDefault(); // 右下ボタンにフォーカスが残っていても、そのボタンは押さない
+    if (e.repeat) return;
+    advance();
+  });
+  function advance() {
     if (busy || performance.now() < guardUntil) return;
     audio(); // ブラウザの自動再生制限をユーザー操作で解除
     if (screen === "ready") spin();
@@ -431,7 +441,7 @@
       if (state.drawn.length >= total()) return;
       spin();
     }
-  });
+  }
 
   // ---------- setup ----------
   function startNew() {
@@ -453,6 +463,7 @@
   }
   // 設定画面のボタンのクリックが画面全体のクリック（＝スロット開始）に伝わらないようにする
   $("setup").addEventListener("click", (e) => e.stopPropagation());
+  $("setup").addEventListener("keydown", (e) => e.stopPropagation());
   $("start-btn").addEventListener("click", startNew);
   [$("min-input"), $("max-input")].forEach((el) =>
     el.addEventListener("keydown", (e) => { if (e.key === "Enter") startNew(); }));

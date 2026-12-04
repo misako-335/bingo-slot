@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BINGO</title>
+<style>
+  :root {
+    --bg1: #1a0b3d;
+    --bg2: #0b1f4d;
+    --gold: #ffd23f;
+    --pink: #ff3d8b;
+    --cyan: #3de0ff;
+    --text: #ffffff;
+    --dim: rgba(255, 255, 255, 0.55);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+    color: var(--text);
+    background: radial-gradient(ellipse at top, var(--bg2), var(--bg1) 70%);
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
+  }
+  .screen {
+    position: fixed; inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .screen.active { display: flex; }
+
+  /* ---------- setup ---------- */
+  #setup { cursor: default; gap: 4vh; }
+  #setup h1 {
+    font-size: 12vmin; letter-spacing: 0.15em; font-weight: 900;
+    background: linear-gradient(90deg, var(--gold), var(--pink), var(--cyan));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .range-row { display: flex; align-items: center; gap: 2vw; font-size: 4vmin; }
+  .range-row input {
+    width: 18vmin; font-size: 6vmin; text-align: center; font-weight: 800;
+    padding: 1vmin; border-radius: 1.5vmin; border: 3px solid var(--cyan);
+    background: rgba(0, 0, 0, 0.35); color: var(--text);
+  }
+  .btn {
+    font-size: 4.5vmin; font-weight: 800; padding: 2vmin 6vmin;
+    border-radius: 99px; border: none; cursor: pointer;
+    background: linear-gradient(90deg, var(--pink), var(--gold));
+    color: #2a0a3a; box-shadow: 0 0.8vmin 0 rgba(0, 0, 0, 0.35);
+  }
+  .btn:active { transform: translateY(0.4vmin); box-shadow: 0 0.4vmin 0 rgba(0, 0, 0, 0.35); }
+  .btn.sub { background: rgba(255, 255, 255, 0.15); color: var(--text); font-size: 3vmin; }
+  #setup-error { color: var(--pink); font-size: 3vmin; min-height: 4vmin; }
+  #resume-box { display: none; flex-direction: column; align-items: center; gap: 2vh; font-size: 3vmin; }
+
+  /* ---------- ready ---------- */
+  .hint { font-size: 4vmin; color: var(--dim); animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  #ready .logo {
+    font-size: 22vmin; font-weight: 900; letter-spacing: 0.1em;
+    background: linear-gradient(90deg, var(--gold), var(--pink), var(--cyan));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    margin-bottom: 4vh;
+  }
+
+  /* ---------- slot / result ---------- */
+  #slot { gap: 3vh; }
+  .count-label { font-size: 4vmin; color: var(--dim); font-weight: 700; letter-spacing: 0.1em; }
+  .reel {
+    position: relative;
+    width: 72vmin; height: 52vmin;
+    border-radius: 4vmin;
+    background: linear-gradient(180deg, #000 0%, #1c1c2e 18%, #2c2c44 50%, #1c1c2e 82%, #000 100%);
+    border: 1.4vmin solid var(--gold);
+    box-shadow: 0 0 6vmin rgba(255, 210, 63, 0.45), inset 0 0 5vmin rgba(0, 0, 0, 0.9);
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .reel::before, .reel::after {
+    content: ""; position: absolute; left: 0; right: 0; height: 22%; z-index: 2; pointer-events: none;
+  }
+  .reel::before { top: 0; background: linear-gradient(180deg, rgba(0,0,0,0.85), transparent); }
+  .reel::after { bottom: 0; background: linear-gradient(0deg, rgba(0,0,0,0.85), transparent); }
+  .reel-num {
+    font-size: 40vmin; font-weight: 900; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    text-shadow: 0 0 3vmin rgba(61, 224, 255, 0.8);
+  }
+  .reel-num.roll { animation: roll var(--roll-ms, 60ms) linear; }
+  @keyframes roll {
+    from { transform: translateY(-60%); filter: blur(0.6vmin); }
+    to { transform: translateY(0); filter: blur(0); }
+  }
+  .reel.win { animation: winbox 0.6s ease-out; border-color: var(--pink); }
+  @keyframes winbox {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.12); box-shadow: 0 0 14vmin rgba(255, 61, 139, 0.9); }
+    100% { transform: scale(1.05); box-shadow: 0 0 9vmin rgba(255, 61, 139, 0.7); }
+  }
+  .reel.win .reel-num, .reel.done .reel-num {
+    color: var(--gold);
+    text-shadow: 0 0 4vmin rgba(255, 210, 63, 0.95), 0 0 9vmin rgba(255, 61, 139, 0.8);
+  }
+  .reel.done { transform: scale(1.05); border-color: var(--pink); box-shadow: 0 0 9vmin rgba(255, 61, 139, 0.7); }
+  #slot .hint { visibility: hidden; }
+  #slot.show-hint .hint { visibility: visible; }
+
+  .burst { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  .spark {
+    position: absolute; width: 2vmin; height: 2vmin; border-radius: 50%;
+    animation: spark 1s ease-out forwards;
+  }
+  @keyframes spark {
+    from { transform: translate(0, 0) scale(1); opacity: 1; }
+    to { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
+  }
+
+  /* ---------- list ---------- */
+  #list { justify-content: flex-start; padding: 4vh 4vw; gap: 3vh; }
+  .list-head { display: flex; align-items: baseline; gap: 3vw; width: 100%; justify-content: center; }
+  .list-head h2 { font-size: 6vmin; font-weight: 900; letter-spacing: 0.1em; }
+  .list-head .meta { font-size: 3.5vmin; color: var(--dim); font-weight: 700; }
+  #list-grid {
+    flex: 1; width: 100%;
+    display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center;
+    gap: var(--gap, 1.2vmin);
+    overflow: hidden;
+  }
+  .chip {
+    position: relative;
+    width: var(--chip, 10vmin); height: var(--chip, 10vmin);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: calc(var(--chip, 10vmin) * 0.44);
+    font-variant-numeric: tabular-nums;
+    background: radial-gradient(circle at 35% 30%, #4b5cff, #22267a);
+    box-shadow: inset 0 -0.6vmin 0 rgba(0, 0, 0, 0.3);
+  }
+  .chip .ord {
+    position: absolute; top: -0.2em; left: -0.2em;
+    font-size: calc(var(--chip, 10vmin) * 0.2);
+    color: var(--dim); font-weight: 700;
+  }
+  .chip.latest {
+    background: radial-gradient(circle at 35% 30%, #ffe680, var(--gold));
+    color: #3a1500;
+    box-shadow: 0 0 3vmin rgba(255, 210, 63, 0.9);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  .chip.latest .ord { color: var(--gold); }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+  .empty-msg { font-size: 4vmin; color: var(--dim); margin-top: 10vh; }
+
+  /* ---------- finished ---------- */
+  .finished-msg { font-size: 5vmin; font-weight: 900; color: var(--gold); }
+
+  /* ---------- corner controls ---------- */
+  #controls {
+    position: fixed; right: 1.5vmin; bottom: 1.5vmin; z-index: 10;
+    display: flex; gap: 1vmin; opacity: 0.35; transition: opacity 0.2s;
+  }
+  #controls:hover { opacity: 1; }
+  #controls button {
+    font-size: 2.2vmin; padding: 0.8vmin 1.6vmin; border-radius: 1vmin;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    background: rgba(0, 0, 0, 0.4); color: var(--text); cursor: pointer;
+  }
+  body.setup-mode #controls { display: none; }
+</style>
+</head>
+<body class="setup-mode">
+
+<!-- 範囲設定 -->
+<section id="setup" class="screen active">
+  <h1>BINGO</h1>
+  <div id="resume-box">
+    <div id="resume-text"></div>
+    <button class="btn" id="resume-btn" type="button">続きから再開</button>
+    <div style="color: var(--dim)">または、新しく始める ↓</div>
+  </div>
+  <div class="range-row">
+    <input id="min-input" type="number" value="1" inputmode="numeric">
+    <span>〜</span>
+    <input id="max-input" type="number" value="75" inputmode="numeric">
+  </div>
+  <div id="setup-error"></div>
+  <button class="btn" id="start-btn" type="button">この範囲で始める</button>
+</section>
+
+<!-- 開始待ち -->
+<section id="ready" class="screen">
+  <div class="logo">BINGO</div>
+  <div class="hint">クリックでスタート</div>
+</section>
+
+<!-- スロット・結果 -->
+<section id="slot" class="screen">
+  <div class="count-label" id="slot-count"></div>
+  <div class="reel" id="reel"><div class="reel-num" id="reel-num">--</div></div>
+  <div class="hint">クリックで一覧へ</div>
+</section>
+
+<!-- 出た数字一覧 -->
+<section id="list" class="screen">
+  <div class="list-head">
+    <h2>出た数字</h2>
+    <span class="meta" id="list-meta"></span>
+  </div>
+  <div id="list-grid"></div>
+  <div class="hint" id="list-hint">クリックで次の数字</div>
+</section>
+
+<div id="controls">
+  <button type="button" id="sound-btn">🔊 音ON</button>
+  <button type="button" id="fs-btn">⛶ 全画面</button>
+  <button type="button" id="reset-btn">⚙ 範囲・リセット</button>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "bingo-slot-state-v1";
+  const SPIN_MS = 1600;      // スロット演出の長さ
+  const CLICK_GUARD_MS = 450; // 結果表示直後の誤クリック防止
+
+  // ---------- state ----------
+  let state = null; // { min, max, drawn: number[], sound: boolean }
+  let screen = "setup";
+  let busy = false;
+  let guardUntil = 0;
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* 保存不可でも動作は続ける */ }
+  }
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (s && Number.isInteger(s.min) && Number.isInteger(s.max) && Array.isArray(s.drawn)) return s;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function remaining() {
+    const used = new Set(state.drawn);
+    const out = [];
+    for (let n = state.min; n <= state.max; n++) if (!used.has(n)) out.push(n);
+    return out;
+  }
+  function randInt(n) {
+    const buf = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / n) * n;
+    do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % n;
+  }
+
+  // ---------- screens ----------
+  const $ = (id) => document.getElementById(id);
+  function show(name) {
+    screen = name;
+    document.querySelectorAll(".screen").forEach((el) => el.classList.toggle("active", el.id === name));
+    document.body.classList.toggle("setup-mode", name === "setup");
+  }
+
+  // ---------- sound (WebAudio で生成、ファイル不要) ----------
+  let ctx = null;
+  function audio() {
+    if (!state || !state.sound) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  }
+  function tone(freq, start, dur, type, vol) {
+    const a = audio(); if (!a) return;
+    const t0 = a.currentTime + start;
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(a.destination);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function tick(progress) { tone(700 + progress * 500, 0, 0.05, "square", 0.08); }
+  function fanfare() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => tone(f, i * 0.08, 0.35, "triangle", 0.25));
+    [523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(f, 0.36, 0.9, "sawtooth", 0.06));
+  }
+
+  // ---------- slot ----------
+  const reel = $("reel");
+  const reelNum = $("reel-num");
+
+  function setReel(n, ms) {
+    reelNum.textContent = n;
+    reelNum.style.setProperty("--roll-ms", ms + "ms");
+    reelNum.classList.remove("roll");
+    void reelNum.offsetWidth; // アニメーション再始動
+    reelNum.classList.add("roll");
+  }
+
+  function spin() {
+    const pool = remaining();
+    if (pool.length === 0) { renderList(); show("list"); return; }
+    busy = true;
+    const result = pool[randInt(pool.length)];
+    // 演出に使う数字は範囲全体から（出た数字も一瞬見えると「惜しい」感が出る）
+    const span = state.max - state.min + 1;
+
+    show("slot");
+    $("slot").classList.remove("show-hint");
+    reel.classList.remove("win", "done");
+    $("slot-count").textContent = `第 ${state.drawn.length + 1} 球`;
+
+    const start = performance.now();
+    let last = null;
+    let progress = 0;
+    function step() {
+      const elapsed = performance.now() - start;
+      progress = Math.min(elapsed / SPIN_MS, 1);
+      if (progress >= 1) { land(result); return; }
+      // 間隔を徐々に伸ばして減速させる（ease-in）
+      const interval = 45 + 260 * progress * progress * progress;
+      let n;
+      do { n = state.min + randInt(span); } while (span > 1 && n === last);
+      last = n;
+      setReel(n, Math.min(interval, 140));
+      tick(progress);
+      setTimeout(step, interval);
+    }
+    step();
+  }
+
+  function land(result) {
+    state.drawn.push(result);
+    save();
+    setReel(result, 220);
+    reel.classList.add("win");
+    fanfare();
+    burst();
+    setTimeout(() => { reel.classList.remove("win"); reel.classList.add("done"); }, 600);
+    guardUntil = performance.now() + CLICK_GUARD_MS;
+    busy = false;
+    setTimeout(() => $("slot").classList.add("show-hint"), 700);
+  }
+
+  function burst() {
+    const layer = document.createElement("div");
+    layer.className = "burst";
+    const colors = ["#ffd23f", "#ff3d8b", "#3de0ff", "#ffffff"];
+    const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+    const r = Math.min(window.innerWidth, window.innerHeight);
+    for (let i = 0; i < 48; i++) {
+      const s = document.createElement("div");
+      s.className = "spark";
+      const ang = (Math.PI * 2 * i) / 48 + Math.random() * 0.2;
+      const dist = r * (0.35 + Math.random() * 0.3);
+      s.style.left = cx + "px"; s.style.top = cy + "px";
+      s.style.background = colors[i % colors.length];
+      s.style.setProperty("--dx", Math.cos(ang) * dist + "px");
+      s.style.setProperty("--dy", Math.sin(ang) * dist + "px");
+      layer.appendChild(s);
+    }
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 1100);
+  }
+
+  // ---------- list ----------
+  function renderList() {
+    const grid = $("list-grid");
+    grid.innerHTML = "";
+    const total = state.max - state.min + 1;
+    const n = state.drawn.length;
+    $("list-meta").textContent = `${n} / ${total} 個`;
+    const finished = n >= total;
+    $("list-hint").textContent = finished ? "" : "クリックで次の数字";
+    $("list-hint").className = finished ? "finished-msg" : "hint";
+    if (finished) $("list-hint").textContent = "全部の数字が出ました！";
+
+    if (n === 0) {
+      const m = document.createElement("div");
+      m.className = "empty-msg";
+      m.textContent = "まだ数字は出ていません";
+      grid.appendChild(m);
+      return;
+    }
+    state.drawn.forEach((num, i) => {
+      const c = document.createElement("div");
+      c.className = "chip" + (i === n - 1 ? " latest" : "");
+      c.innerHTML = `<span class="ord">${i + 1}</span>${num}`;
+      grid.appendChild(c);
+    });
+    fitChips(n);
+  }
+
+  // 件数に合わせて、一覧が画面に収まる最大サイズの玉にする
+  function fitChips(n) {
+    const grid = $("list-grid");
+    const W = grid.clientWidth, H = grid.clientHeight;
+    let best = 20;
+    for (let size = Math.min(W, H, 220); size >= 20; size -= 2) {
+      const gap = size * 0.18;
+      const cols = Math.floor((W + gap) / (size + gap));
+      const rows = Math.ceil(n / Math.max(cols, 1));
+      if (cols >= 1 && rows * (size + gap) - gap <= H) { best = size; break; }
+    }
+    grid.style.setProperty("--chip", best + "px");
+    grid.style.setProperty("--gap", best * 0.18 + "px");
+  }
+  window.addEventListener("resize", () => { if (screen === "list" && state.drawn.length) fitChips(state.drawn.length); });
+
+  // ---------- main click flow ----------
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#controls") || screen === "setup") return;
+    if (busy || performance.now() < guardUntil) return;
+    audio(); // ブラウザの自動再生制限をユーザー操作で解除
+    if (screen === "ready") spin();
+    else if (screen === "slot") { renderList(); show("list"); }
+    else if (screen === "list") {
+      if (state.drawn.length >= state.max - state.min + 1) return;
+      spin();
+    }
+  });
+
+  // ---------- setup ----------
+  function startNew() {
+    const min = parseInt($("min-input").value, 10);
+    const max = parseInt($("max-input").value, 10);
+    const err = $("setup-error");
+    if (!Number.isInteger(min) || !Number.isInteger(max)) { err.textContent = "数字を入力してください"; return; }
+    if (min >= max) { err.textContent = "左の数字は右の数字より小さくしてください"; return; }
+    if (max - min + 1 > 999) { err.textContent = "範囲は999個までにしてください"; return; }
+    if (min < 0 || max > 9999) { err.textContent = "0〜9999の範囲で指定してください"; return; }
+    err.textContent = "";
+    if (state && state.drawn.length > 0 &&
+        !confirm("前回出た数字を消して、新しく始めますか？")) return;
+    const sound = state ? state.sound : true;
+    state = { min, max, drawn: [], sound };
+    save();
+    updateSoundBtn();
+    show("ready");
+  }
+  // 設定画面のボタンのクリックが画面全体のクリック（＝スロット開始）に伝わらないようにする
+  $("setup").addEventListener("click", (e) => e.stopPropagation());
+  $("start-btn").addEventListener("click", startNew);
+  [$("min-input"), $("max-input")].forEach((el) =>
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") startNew(); }));
+
+  $("resume-btn").addEventListener("click", () => {
+    updateSoundBtn();
+    if (state.drawn.length === 0) { show("ready"); return; }
+    renderList();
+    show("list");
+  });
+
+  function openSetup() {
+    const saved = load();
+    const box = $("resume-box");
+    if (saved && saved.drawn.length > 0) {
+      state = saved;
+      $("resume-text").textContent =
+        `前回の続き：範囲 ${saved.min}〜${saved.max}、${saved.drawn.length}個出ています`;
+      box.style.display = "flex";
+      $("min-input").value = saved.min;
+      $("max-input").value = saved.max;
+    } else {
+      state = saved;
+      box.style.display = "none";
+      if (saved) { $("min-input").value = saved.min; $("max-input").value = saved.max; }
+    }
+    $("setup-error").textContent = "";
+    show("setup");
+  }
+
+  // ---------- controls ----------
+  function updateSoundBtn() {
+    $("sound-btn").textContent = state && state.sound ? "🔊 音ON" : "🔇 音OFF";
+  }
+  $("sound-btn").addEventListener("click", () => {
+    state.sound = !state.sound; save(); updateSoundBtn();
+  });
+  $("fs-btn").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  });
+  $("reset-btn").addEventListener("click", () => {
+    if (busy) return;
+    if (state.drawn.length > 0 &&
+        !confirm("範囲設定画面に戻ります。\n（出た数字は保存されたままで、「続きから再開」できます。新しく始めると消えます）")) return;
+    openSetup();
+  });
+
+  openSetup();
+})();
+</script>
+</body>
+</html>
